@@ -98,6 +98,34 @@ func TestInsertAndQuerySamples(t *testing.T) {
 	if len(got) != 4 {
 		t.Errorf("field A all: got %d, want 4", len(got))
 	}
+}
+
+func TestInsertHealthChecks_PreservesHigherSeverityOnSameCycle(t *testing.T) {
+	db := tempDB(t)
+	ctx := context.Background()
+
+	err := db.InsertHealthChecks([]HealthCheck{
+		{Timestamp: 1000, GPU: 0, System: "PCIe", Status: "critical", Message: "fatal link error"},
+		{Timestamp: 1000, GPU: 0, System: "PCIe", Status: "warning", Message: "minor replay count"},
+	})
+	if err != nil {
+		t.Fatalf("insert health checks: %v", err)
+	}
+
+	got, err := db.QueryLatestHealthChecks(ctx, 0)
+	if err != nil {
+		t.Fatalf("query latest health checks: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d rows, want 1", len(got))
+	}
+	if got[0].Status != "critical" {
+		t.Errorf("status = %q, want %q", got[0].Status, "critical")
+	}
+	if got[0].Message != "fatal link error" {
+		t.Errorf("message = %q, want %q", got[0].Message, "fatal link error")
+	}
+}
 
 	got, _ = db.QuerySamples(ctx, "A", 0, time.Time{})
 	if len(got) != 2 {

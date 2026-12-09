@@ -125,7 +125,21 @@ func (d *DB) InsertHealthChecks(checks []HealthCheck) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	stmt, err := tx.Prepare("INSERT OR REPLACE INTO health_checks (ts, gpu, system, status, message) VALUES (?, ?, ?, ?, ?)")
+	stmt, err := tx.Prepare(`INSERT INTO health_checks (ts, gpu, system, status, message)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(ts, gpu, system) DO UPDATE SET
+			status = CASE
+				WHEN (CASE excluded.status WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 WHEN 'pass' THEN 1 ELSE 0 END)
+					>= (CASE health_checks.status WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 WHEN 'pass' THEN 1 ELSE 0 END)
+				THEN excluded.status
+				ELSE health_checks.status
+			END,
+			message = CASE
+				WHEN (CASE excluded.status WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 WHEN 'pass' THEN 1 ELSE 0 END)
+					>= (CASE health_checks.status WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 WHEN 'pass' THEN 1 ELSE 0 END)
+				THEN excluded.message
+				ELSE health_checks.message
+			END`)
 	if err != nil {
 		return fmt.Errorf("prepare insert: %w", err)
 	}
